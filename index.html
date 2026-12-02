@@ -1573,7 +1573,7 @@
                         const partesData = String(pagamento.dataExibicao).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
                         if (partesData) dataPagamento = `${partesData[3]}-${partesData[2]}-${partesData[1]}`;
                     }
-                    const semanaDestino = obterIndiceSemanaPorData(dataPagamento, data.semanas, mesId);
+                    let semanaDestino = obterIndiceSemanaPorData(dataPagamento, data.semanas, mesId);
                     if (semanaDestino < 0) {
                         semanaDestino = Math.min(Number(cartao.semanaTeto) || 0, data.semanas.length - 1);
                     }
