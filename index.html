@@ -1523,11 +1523,11 @@
                 const totalFatura = itensFatura.reduce((total, item) => total + (Number(item.real) || 0), 0);
                 const nomeFatura = `Cartão ${cartao.nome} (Fatura)`;
 
-                // Remove somente os cards auxiliares gerados anteriormente.
-                // Os registros reais de pagamento permanecem intactos em dadosApp.
+                // Remove somente os cards auxiliares de pagamento gerados neste Kanban.
+                // Os registros reais permanecem intactos em dadosApp.
                 data.semanas.forEach(semana => {
                     semana.itens = (semana.itens || []).filter(item =>
-                        !(item._pagamentoFaturaGerado && item.cartaoNome === cartao.nome && item.faturaMes === mesAnteriorId)
+                        !(item._pagamentoFaturaGerado && item.cartaoNome === cartao.nome)
                     );
                 });
 
@@ -1556,36 +1556,51 @@
                             !((item._faturaAutomatica && item.cartaoNome === cartao.nome) || item.desc === nomeFatura)
                         );
                     });
-                    return;
+                    // A ausência de fatura anterior não impede a exibição dos
+                    // pagamentos deste mês pela data efetiva.
+                    faturaCard = null;
                 }
 
-                const pagamentos = obterPagamentosFatura(mesAnteriorId, cartao.nome);
-                const totalPago = pagamentos.reduce((total, pagamento) => total + (Number(pagamento.valor) || 0), 0);
+                // O saldo da fatura continua sendo calculado pelo mês da fatura.
+                const pagamentosFatura = obterPagamentosFatura(mesAnteriorId, cartao.nome);
+                const totalPago = pagamentosFatura.reduce((total, pagamento) => total + (Number(pagamento.valor) || 0), 0);
                 const restante = Math.max(0, totalFatura - totalPago);
 
-                // Cada pagamento aparece no Kanban na semana em que efetivamente ocorreu.
-                pagamentos.forEach((pagamento, indice) => {
-                    // A data completa do pagamento é comparada com os períodos
-                    // personalizados cadastrados no Kanban, inclusive semanas que
-                    // atravessam a virada do mês (ex.: 27/11 a 02/12).
-                    let dataPagamento = pagamento.data || '';
-                    if (!/^\d{4}-\d{2}-\d{2}$/.test(dataPagamento) && pagamento.dataExibicao) {
-                        const partesData = String(pagamento.dataExibicao).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-                        if (partesData) dataPagamento = `${partesData[3]}-${partesData[2]}-${partesData[1]}`;
-                    }
-                    let semanaDestino = obterIndiceSemanaPorData(dataPagamento, data.semanas, mesId);
+                // A exibição no Kanban é determinada pela DATA REAL do pagamento,
+                // independentemente do mês da fatura ao qual ele está vinculado.
+                // Assim, um pagamento de 30/11 aparece no Kanban de novembro.
+                const pagamentosDoMes = [];
+                Object.keys(dadosApp).forEach(mKey => {
+                    const lista = dadosApp[mKey][`pagamentos${cartao.nome}`] || [];
+                    lista.forEach((pagamento, indice) => {
+                        let dataPagamento = String(pagamento.data || '');
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(dataPagamento) && pagamento.dataExibicao) {
+                            const partesData = String(pagamento.dataExibicao).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+                            if (partesData) dataPagamento = `${partesData[3]}-${partesData[2]}-${partesData[1]}`;
+                        }
+                        if (dataPagamento.startsWith(`${mesId}-`)) {
+                            pagamentosDoMes.push({ ...pagamento, _dataPagamentoISO: dataPagamento, _indiceOrigem: indice });
+                        }
+                    });
+                });
+
+                pagamentosDoMes.forEach((pagamento, indice) => {
+                    const semanaDestino = obterIndiceSemanaPorData(pagamento._dataPagamentoISO, data.semanas, mesId);
+                    // Não desloca o pagamento para a semana do teto quando a data
+                    // não pertence a nenhum período configurado pela usuária.
                     if (semanaDestino < 0) {
-                        semanaDestino = Math.min(Number(cartao.semanaTeto) || 0, data.semanas.length - 1);
+                        console.warn(`Pagamento ${cartao.nome} em ${pagamento._dataPagamentoISO} não corresponde a nenhuma semana do Kanban ${mesId}.`);
+                        return;
                     }
 
                     data.semanas[semanaDestino].itens.push({
-                        id: `pagamento-fatura-${cartao.nome}-${mesAnteriorId}-${pagamento.id ?? indice}`,
+                        id: `pagamento-fatura-${cartao.nome}-${pagamento.faturaMes || 'sem-fatura'}-${pagamento.id ?? indice}`,
                         desc: `Pagamento fatura ${cartao.nome}${pagamento.dataExibicao ? ` - ${pagamento.dataExibicao}` : ''}`,
                         valor: Number(pagamento.valor) || 0,
                         tipo: 'saida',
                         pago: true,
                         cartaoNome: cartao.nome,
-                        faturaMes: mesAnteriorId,
+                        faturaMes: pagamento.faturaMes || '',
                         _pagamentoFaturaGerado: true,
                         _pagamentoOriginalId: pagamento.id
                     });
