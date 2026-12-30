@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://chllqsczgfvzxnmokfdl.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Gestor Financeiro Pro | Consulta</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f4f3fb;color:#24243e;font:15px system-ui,sans-serif}header{background:#5145ad;color:white;padding:18px 5%}header h1{margin:0;font-size:1.5rem}header p{margin:4px 0}main{max-width:1180px;margin:auto;padding:18px}section,article{background:white;border:1px solid #e6e4f1;border-radius:12px;padding:16px;margin:0 0 16px}h2{margin:0 0 12px;font-size:1.2rem}h3{margin:0 0 8px;font-size:1rem}label{display:block;font-weight:600;margin:12px 0 4px}input,select,button{padding:10px;font:inherit;border:1px solid #c9c6df;border-radius:8px}input{width:100%}button{background:#5145ad;color:white;border:none;cursor:pointer}button:disabled{opacity:.5;cursor:wait}#login{max-width:420px;margin:40px auto}#login button{width:100%;margin:15px 0}#status{color:#55546a;font-size:.85rem}#notice{color:#962a45;min-height:1em;white-space:pre-wrap}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.grid article{margin:0}article h3{color:#5145ad}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:12px}.metric{padding:10px;background:#f4f3fb;border-radius:8px;font-size:.85rem}.metric strong{display:block;font-size:1.1rem;margin-top:4px}.neg{color:#a12e4e}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:370px;font-size:.86rem}th,td{padding:8px;text-align:left;border-bottom:1px solid #eee;vertical-align:top}th{background:#f4f3fb}.muted{color:#68677b;font-size:.85rem}.badge{display:inline-block;background:#e2dcff;color:#41349b;padding:4px 8px;border-radius:99px}
+</style></head><body><header><h1>Gestor Financeiro Pro</h1><p>Consulta protegida · somente leitura</p></header>
+<main><p id="notice" role="alert"></p><section id="login"><h2>Entrar para consultar</h2><form id="form"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required><label for="pass">Senha</label><input id="pass" type="password" autocomplete="current-password" required><button id="enter" type="submit">Entrar</button></form><small class="muted">Apenas contas autorizadas consultam os dados. Esta página não permite edição.</small></section>
+<div id="dashboard" hidden><section><div class="bar"><span class="badge">Somente leitura</span><select id="month" aria-label="Mês"></select><button id="refresh">Atualizar</button><button id="logout">Sair</button></div><p id="status" aria-live="polite"></p></section>
+<section><h2>Fluxo semanal</h2><div id="totals" class="metrics"></div><p class="muted">Totais das semanas; gaveta de fixos apresentada separadamente.</p><div class="grid" id="weeks"></div><h3>Gaveta de fixos</h3><div id="drawer"></div></section>
+<section><h2>Cartões e tetos</h2><div id="cards" class="grid"></div></section>
+<section><h2>Parcelas e assinaturas</h2><div id="installments"></div></section>
+<section><h2>Reservas</h2><div id="reserves" class="grid"></div></section></div></main>
+<script>
+'use strict';
+const client=window.supabase.createClient("https://chllqsczgfvzxnmokfdl.supabase.co","sb_publishable_9ioEMoLWjD7BIjy-72SiHg_iAzJ57p3",{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+const el=id=>document.getElementById(id),list=v=>Array.isArray(v)?v:[],num=v=>Number.isFinite(Number(v))?Number(v):0,brl=v=>num(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+let pack=null;
+function add(parent,tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;parent.append(n);return n}
+function empty(id){const n=el(id);n.replaceChildren();return n}
+function table(parent,heads,rows){if(!rows.length){add(parent,'p','Nenhum registro.','muted');return}const wrap=add(parent,'div',undefined,'table-wrap'),t=add(wrap,'table'),tr=add(add(t,'thead'),'tr');heads.forEach(h=>add(tr,'th',h));const body=add(t,'tbody');rows.forEach(r=>{const row=add(body,'tr');r.forEach(x=>add(row,'td',x??'—'))})}
+function metric(parent,label,value){const m=add(parent,'div',undefined,'metric');add(m,'span',label);add(m,'strong',typeof value==='string'?value:brl(value),typeof value==='number'&&value<0?'neg':'')}
+const incoming=i=>i.tipo==='entra'||i.tipo==='resgate',outgoing=i=>i.tipo==='saida'||i.tipo==='aplicacao';
+function flow(items){return list(items).reduce((s,i)=>{if(incoming(i))s.in+=num(i.valor);else if(outgoing(i))s.out+=num(i.valor);return s},{in:0,out:0})}
+function entries(parent,items){table(parent,['Descrição','Tipo','Valor','Status'],list(items).map(i=>[i.desc,incoming(i)?'Entrada':outgoing(i)?'Saída':i.tipo||'—',brl(i.valor),i.pago?'Pago':'Em aberto']))}
+function nextMonth(k){const [y,m]=k.split('-').map(Number),d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function draw(){const months=pack?.dadosApp||{},k=el('month').value,d=months[k];const w=empty('weeks'),tot=empty('totals'),drawer=empty('drawer'),cards=empty('cards'),ins=empty('installments'),res=empty('reserves');
+let ein=0,eout=0,cumulative=0;
+if(d){list(d.semanas).forEach((s,n)=>{const c=add(w,'article');add(c,'h3',(s.nome||'Semana '+(n+1))+' · '+(s.periodo||''));const f=flow(s.itens);ein+=f.in;eout+=f.out;cumulative+=f.in-f.out;const m=add(c,'div',undefined,'metrics');metric(m,'Entradas',f.in);metric(m,'Saídas',f.out);metric(m,'Sobra acumulada',cumulative);entries(c,s.itens)});entries(drawer,d.gaveta)}else add(w,'p','Nenhum mês disponível.','muted');
+metric(tot,'Entradas das semanas',ein);metric(tot,'Saídas das semanas',eout);metric(tot,'Sobra do mês',ein-eout);
+if(d)list(pack.cartoes).forEach(card=>{const c=add(cards,'article'),name=card.nome||'';add(c,'h3',name||'Cartão');const items=list(d['itens'+name]),planned=items.reduce((s,i)=>s+num(i.orcado),0),actual=items.reduce((s,i)=>s+num(i.real),0);
+const payments=Object.values(months).flatMap(v=>list(v['pagamentos'+name])).filter(p=>p.faturaMes===k),paid=payments.reduce((s,p)=>s+num(p.valor),0);
+const next=months[nextMonth(k)],weeks=list(next?.semanas),idx=Math.min(num(card.semanaTeto),weeks.length-1);let ceiling=null;
+if(idx>=0&&next){let f=flow(weeks.slice(0,idx+1).flatMap(s=>list(s.itens)).filter(i=>!String(i.desc||'').startsWith('Cartão '+name)));ceiling=f.in-f.out-actual}
+const m=add(c,'div',undefined,'metrics');metric(m,'Orçado',planned);metric(m,'Real (fatura prevista)',actual);metric(m,'Pago (referência do mês)',paid);metric(m,'Restante',Math.max(0,actual-paid));metric(m,'Teto disponível',ceiling===null?'Não calculado':ceiling);metric(m,'Limite do cartão',num(card.limite));table(c,['Descrição','Orçado','Real'],items.map(i=>[i.desc,brl(i.orcado),brl(i.real)]));if(payments.length){add(c,'h3','Pagamentos registrados');table(c,['Data','Valor'],payments.map(p=>[p.dataExibicao||p.data||'—',brl(p.valor)]))}});
+if(!cards.children.length)add(cards,'p','Nenhum cartão para exibir.','muted');
+table(ins,['Descrição','Destino','Valor','Vigência'],list(pack?.parcelados).map(p=>[p.desc,p.destino,brl(p.valor),p.primeiraParcela&&p.quantidadeParcelas?p.primeiraParcela+' · '+p.quantidadeParcelas+' parcelas':(p.inicio||'Início livre')+' → '+(p.fim||'Contínuo')]));
+list(pack?.reservas).forEach(q=>{const c=add(res,'article');add(c,'h3',q.nome||'Reserva');metric(c,'Saldo',num(q.saldo));metric(c,'Meta',num(q.meta))});if(!res.children.length)add(res,'p','Nenhuma reserva cadastrada.','muted');
+}
+function clearData(){pack=null;el('dashboard').hidden=true;el('month').replaceChildren();['totals','weeks','drawer','cards','installments','reserves'].forEach(empty);el('status').textContent=''}
+async function load(){const previous=el('month').value;clearData();const {data:auth,error:authError}=await client.auth.getUser();if(authError||!auth.user)throw Error('Sessão indisponível. Entre novamente.');
+const {data:link,error:linkError}=await client.from('finance_reader_links').select('owner_user_id').eq('reader_user_id',auth.user.id).maybeSingle();
+if(linkError||!link)throw Error('Esta conta ainda não está autorizada para consulta.');
+const {data:row,error:rowError}=await client.from('dados_usuarios').select('dados,atualizado_em').eq('user_id',link.owner_user_id).single();
+if(rowError||!row?.dados)throw Error('Não foi possível consultar os dados autorizados.');
+pack=row.dados;const keys=Object.keys(pack.dadosApp||{}).sort().reverse();keys.forEach(k=>{const o=add(el('month'),'option',pack.dadosApp[k].nomeExibicao||k);o.value=k});const d=new Date(),current=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(keys.includes(previous))el('month').value=previous;else if(keys.includes(current))el('month').value=current;el('status').textContent=row.atualizado_em?'Dados gravados em '+new Date(row.atualizado_em).toLocaleString('pt-BR'):'Consulta carregada';draw();el('login').hidden=true;el('dashboard').hidden=false
+}
+async function fail(err){clearData();el('login').hidden=false;el('notice').textContent=err.message||'Falha na consulta.';await client.auth.signOut({scope:'local'})}
+el('form').addEventListener('submit',async e=>{e.preventDefault();el('notice').textContent='';el('enter').disabled=true;try{const email=el('email').value.trim(),password=el('pass').value;el('pass').value='';const {error}=await client.auth.signInWithPassword({email,password});if(error)throw Error('Não foi possível entrar. Confira o acesso.');await load()}catch(err){await fail(err)}finally{el('enter').disabled=false}});
+el('month').addEventListener('change',draw);
+el('refresh').addEventListener('click',async()=>{el('notice').textContent='';try{await load()}catch(err){await fail(err)}});
+el('logout').addEventListener('click',async()=>{clearData();el('login').hidden=false;el('notice').textContent='';await client.auth.signOut({scope:'local'})});
+</script></body></html>
