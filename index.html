@@ -1050,7 +1050,7 @@
                     if (cartaoOrc === nomeCartaoBusca) {
                         if ((!o.inicio || mesId >= o.inicio) && (!o.fim || mesId <= o.fim)) {
                             if (!itensAtuais.some(item => item.desc === o.desc)) {
-                                itensAtuais.push({ id: Date.now() + Math.random(), desc: o.desc, orcado: o.valor, real: o.valor });
+                                itensAtuais.push({ id: Date.now() + Math.random(), desc: o.desc, orcado: o.valor, real: 0 });
                             }
                         }
                     }
